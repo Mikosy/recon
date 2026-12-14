@@ -12,5 +12,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/batches', [BatchController::class, 'index']);
     Route::get('/batches/{batch}', [BatchController::class, 'show']);
+
+    // The settlement engine sends a batch (created, or updated if the batch_no exists)
     Route::post('/batches', [BatchController::class, 'store']);
 });

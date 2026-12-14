@@ -13,14 +13,14 @@
         @case('layers')
             <path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/>
             @break
+        @case('database')
+            <ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+            @break
         @case('check')
             <circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
             @break
         @case('alert')
             <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>
-            @break
-        @case('clock')
-            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
             @break
         @case('upload')
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>

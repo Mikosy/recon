@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum BatchStatus: string
 {
-    case Pending = 'pending';
+    case Pending = 'pending'; // received from the engine, waiting for a file
     case Matched = 'matched';
     case Flagged = 'flagged';
 

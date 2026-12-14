@@ -10,18 +10,25 @@ return new class extends Migration
     {
         Schema::create('batches', function (Blueprint $table) {
             $table->id();
-            $table->string('batch_no')->unique();
+
+            // Sent by the settlement engine
+            $table->string('batch_no')->unique();                    // 1, 2, 3...
             $table->date('start_date');
             $table->date('end_date');
-            $table->string('status')->default('pending')->index();
-            $table->string('source')->default('web'); // web | api
+            $table->json('system_totals')->nullable();               // the engine's totals
+            $table->unsignedInteger('revision')->default(1);         // times the engine sent this batch
+            $table->timestamp('received_at')->nullable();            // when the engine last sent it
+            $table->string('origin')->default('engine');
             $table->foreignId('created_by')->constrained('users');
+
+            // Result of checking an uploaded file against the batch
+            $table->string('status')->default('pending')->index();   // pending | matched | flagged
             $table->string('original_filename')->nullable();
             $table->string('stored_path')->nullable();
             $table->json('file_totals')->nullable();
-            $table->json('system_totals')->nullable();
             $table->json('differences')->nullable();
             $table->timestamp('verified_at')->nullable();
+
             $table->timestamps();
         });
     }

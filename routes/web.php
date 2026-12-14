@@ -15,7 +15,5 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/batches', [BatchController::class, 'index'])->name('batches.index');
-    Route::post('/batches', [BatchController::class, 'store'])->name('batches.store');
     Route::get('/batches/{batch}', [BatchController::class, 'show'])->name('batches.show');
-    Route::post('/batches/{batch}/upload', [BatchController::class, 'upload'])->name('batches.upload');
 });

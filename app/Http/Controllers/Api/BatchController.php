@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Batch;
 use App\Services\Recon\Reconciler;
+use App\Services\Recon\Totals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,7 @@ class BatchController extends Controller
 
         $batches = Batch::query()
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->latest()
+            ->latest('id')
             ->paginate(20);
 
         return response()->json($batches);
@@ -27,30 +28,31 @@ class BatchController extends Controller
     {
         $this->allow($request, Permission::ViewBatches);
 
-        return response()->json(
-            $batch->load(['issues' => fn ($q) => $q->orderBy('type')->orderBy('file_line')->limit(500)])
-        );
+        return response()->json($batch);
     }
 
+    /**
+     * The settlement engine sends a batch.
+     * 201 = a new batch was created, 200 = an existing batch_no was updated.
+     */
     public function store(Request $request, Reconciler $recon): JsonResponse
     {
-        $this->allow($request, Permission::CreateBatch);
-        $this->allow($request, Permission::UploadFile);
+        $this->allow($request, Permission::IngestBatches);
 
-        $data = $request->validate([
-            'file'       => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:20480'],
-            'start_date' => ['nullable', 'date'],
-            'end_date'   => ['nullable', 'date', 'after_or_equal:start_date'],
-        ]);
+        $data = $request->validate(array_merge([
+            'batch_no'   => ['nullable', 'integer', 'min:1'],
+            'start_date' => ['required', 'date'],
+            'end_date'   => ['required', 'date', 'after_or_equal:start_date'],
+            'totals'     => ['required', 'array'],
+            'channels'   => ['nullable', 'array'], // accepted, not used yet
+        ], Totals::rules()));
 
-        $batch = $recon->ingest(
-            $request->file('file'),
-            $request->user(),
-            $data['start_date'] ?? null,
-            $data['end_date'] ?? null,
+        $batch = $recon->ingest($data, $request->user());
+
+        return response()->json(
+            array_merge($batch->toArray(), ['created' => $batch->wasRecentlyCreated]),
+            $batch->wasRecentlyCreated ? 201 : 200,
         );
-
-        return response()->json($batch, 201);
     }
 
     private function allow(Request $request, Permission $permission): void

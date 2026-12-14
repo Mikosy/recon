@@ -7,22 +7,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/recon.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/forms.css') }}">
 </head>
 <body class="{{ auth()->check() ? '' : 'is-guest' }}">
 @auth
     @php
-        $user      = auth()->user();
-        $canCreate = $user->hasPermission(\App\Enums\Permission::CreateBatch) && $user->hasPermission(\App\Enums\Permission::UploadFile);
-        $c         = $navCounts ?? collect();
-        $matched   = $c['matched'] ?? 0;
-        $flagged   = $c['flagged'] ?? 0;
-        $pending   = $c['pending'] ?? 0;
-        $total     = $c->sum();
-        $verified  = $matched + $flagged;
-        $rate      = $verified ? (int) round($matched / $verified * 100) : 0;
-        $waiting   = $total ? (int) round($pending / $total * 100) : 0;
-        $status    = (string) request('status');
-        $onList    = request()->routeIs('batches.index');
+        $user     = auth()->user();
+        $c        = $navCounts ?? collect();
+        $pending  = $c['pending'] ?? 0;
+        $matched  = $c['matched'] ?? 0;
+        $flagged  = $c['flagged'] ?? 0;
+        $total    = $pending + $matched + $flagged;
+        $verified = $matched + $flagged;
+        $rate     = $verified ? (int) round($matched / $verified * 100) : 0;
+        $waiting  = $total ? (int) round($pending / $total * 100) : 0;
+        $status   = (string) request('status');
+        $onList   = request()->routeIs('batches.index');
     @endphp
 
     <input type="checkbox" id="nav-toggle" aria-hidden="true">
@@ -35,7 +35,7 @@
 
             <form class="searchbox" method="GET" action="{{ route('batches.index') }}">
                 <x-icon name="search" />
-                <input type="search" name="q" value="{{ request('q') }}" placeholder="Search batches or files...">
+                <input type="search" name="q" value="{{ request('q') }}" placeholder="Search batch numbers or files...">
             </form>
 
             <details class="who">
@@ -55,15 +55,11 @@
 
         <div class="body">
             <aside class="side">
-                @if($canCreate)
-                    <!-- <button type="button" class="btn-upload" onclick="document.getElementById('nav-toggle').checked=false;document.getElementById('upload-new').showModal()">Upload New File</button> -->
-                @endif
-
                 <nav>
                     <a href="{{ route('batches.index') }}" class="{{ $onList && $status === '' ? 'on' : '' }}"><x-icon name="layers" /> All batches <em>{{ $total }}</em></a>
+                    <a href="{{ route('batches.index', ['status' => 'pending']) }}" class="{{ $onList && $status === 'pending' ? 'on' : '' }}"><x-icon name="clock" /> Pending <em>{{ $pending }}</em></a>
                     <a href="{{ route('batches.index', ['status' => 'matched']) }}" class="{{ $onList && $status === 'matched' ? 'on' : '' }}"><x-icon name="check" /> Matched <em>{{ $matched }}</em></a>
                     <a href="{{ route('batches.index', ['status' => 'flagged']) }}" class="{{ $onList && $status === 'flagged' ? 'on' : '' }}"><x-icon name="alert" /> Flagged <em>{{ $flagged }}</em></a>
-                    <a href="{{ route('batches.index', ['status' => 'pending']) }}" class="{{ $onList && $status === 'pending' ? 'on' : '' }}"><x-icon name="clock" /> Pending <em>{{ $pending }}</em></a>
                 </nav>
 
                 <div class="meters">
@@ -92,25 +88,6 @@
     </div>
 
     <label for="nav-toggle" class="scrim" aria-hidden="true"></label>
-
-    @if($canCreate)
-        <dialog id="upload-new">
-            <form method="POST" action="{{ route('batches.store') }}" enctype="multipart/form-data">
-                @csrf
-                <h3>Upload New File</h3>
-                <p>A batch is created automatically. Dates are read from the file unless you set them.</p>
-                <label>CSV or Excel file <input type="file" name="file" accept=".xlsx,.csv,.txt" required></label>
-                <div class="row2">
-                    <label>Start date (optional) <input type="date" name="start_date"></label>
-                    <label>End date (optional) <input type="date" name="end_date"></label>
-                </div>
-                <div class="actions">
-                    <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancel</button>
-                    <button class="btn">Upload</button>
-                </div>
-            </form>
-        </dialog>
-    @endif
 @else
     <main class="login">
         @if(session('status'))<div class="flash">{{ session('status') }}</div>@endif

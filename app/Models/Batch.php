@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\BatchStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Batch extends Model
 {
@@ -17,16 +16,17 @@ class Batch extends Model
     {
         return [
             'status'        => BatchStatus::class,
-            'start_date'    => 'date',
-            'end_date'      => 'date',
-            'file_totals'   => 'array',
-            'system_totals' => 'array',
+            'start_date'    => 'date:Y-m-d',
+            'end_date'      => 'date:Y-m-d',
+            'system_totals' => 'array', // the totals sent by the settlement engine
+            'file_totals'   => 'array', // the totals of the uploaded file
             'differences'   => 'array',
             'verified_at'   => 'datetime',
+            'received_at'   => 'datetime',
         ];
     }
 
-    // URLs use the batch number, e.g. /batches/RCN-20261209-K3F9A
+    // URLs use the batch number, e.g. /batches/10
     public function getRouteKeyName(): string
     {
         return 'batch_no';
@@ -37,8 +37,9 @@ class Batch extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function issues(): HasMany
+    /** How many of the totals did not match. */
+    public function failedChecks(): int
     {
-        return $this->hasMany(BatchIssue::class);
+        return collect($this->differences ?? [])->where('ok', false)->count();
     }
 }

@@ -7,6 +7,7 @@ enum UserRole: string
     case Admin      = 'admin';
     case Reconciler = 'reconciler';
     case Viewer     = 'viewer';
+    case Engine     = 'engine';
 
     public function label(): string
     {
@@ -14,6 +15,7 @@ enum UserRole: string
             self::Admin      => 'Admin',
             self::Reconciler => 'Reconciler',
             self::Viewer     => 'Viewer',
+            self::Engine     => 'Settlement Engine',
         };
     }
 
@@ -22,8 +24,9 @@ enum UserRole: string
     {
         return match ($this) {
             self::Admin      => Permission::cases(),
-            self::Reconciler => [Permission::ViewBatches, Permission::CreateBatch, Permission::UploadFile],
+            self::Reconciler => [Permission::ViewBatches, Permission::UploadFile],
             self::Viewer     => [Permission::ViewBatches],
+            self::Engine     => [Permission::IngestBatches],
         };
     }
 

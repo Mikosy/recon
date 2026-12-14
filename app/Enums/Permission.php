@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum Permission: string
 {
-    case ViewBatches = 'view_batches';
-    case CreateBatch = 'create_batch';
-    case UploadFile  = 'upload_file';
+    case ViewBatches   = 'view_batches';
+    case UploadFile    = 'upload_file';
+    case IngestBatches = 'ingest_batches'; // the settlement engine sends batches
 }

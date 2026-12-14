@@ -2,21 +2,15 @@
 @section('title', 'Batches')
 @section('content')
 @php
-    $user      = auth()->user();
-    $canCreate = $user->hasPermission(\App\Enums\Permission::CreateBatch) && $user->hasPermission(\App\Enums\Permission::UploadFile);
-    $filtered  = request()->hasAny(['q', 'status', 'from', 'to']);
-    $heading   = ['matched' => 'Matched', 'flagged' => 'Flagged', 'pending' => 'Pending'][request('status')] ?? null;
-    $period    = fn ($b) => $b->start_date->isSameDay($b->end_date)
+    $filtered = request()->hasAny(['q', 'status', 'from', 'to']);
+    $heading  = ['pending' => 'Pending', 'matched' => 'Matched', 'flagged' => 'Flagged'][request('status')] ?? null;
+    $period   = fn ($b) => $b->start_date->isSameDay($b->end_date)
         ? $b->start_date->format('d M Y')
         : $b->start_date->format('d M') . ' – ' . $b->end_date->format('d M Y');
-    $initials  = fn ($name) => collect(explode(' ', (string) $name))->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->take(2)->implode('');
 @endphp
 
 <div class="title">
     <h1>{{ $heading ? $heading . ' batches' : 'Batches' }}</h1>
-    @if($canCreate)
-        <button type="button" class="icon-btn" title="Upload New File" onclick="document.getElementById('upload-new').showModal()"><x-icon name="upload" /></button>
-    @endif
 </div>
 
 @if($attention->isNotEmpty())
@@ -24,8 +18,8 @@
     <div class="cards">
         @foreach($attention as $i => $b)
             <a class="fcard {{ $i === 0 ? 'on' : '' }}" href="{{ route('batches.show', $b) }}">
-                <small>Flagged · {{ number_format($b->issue_count) }} rows</small>
-                <strong>{{ $b->batch_no }}</strong>
+                <small>Flagged · {{ $b->failedChecks() }} differences</small>
+                <strong>Batch {{ $b->batch_no }}</strong>
                 <span>{{ $period($b) }}</span>
             </a>
         @endforeach
@@ -47,11 +41,11 @@
     <table class="tbl">
         <thead>
         <tr>
-            <th>Name</th>
-            <th class="hide-sm">Created by</th>
+            <th>Batch</th>
             <th>Period</th>
             <th>Status</th>
-            <th class="num">Flagged rows</th>
+            <th class="hide-sm">Received</th>
+            <th class="num">Differences</th>
         </tr>
         </thead>
         <tbody>
@@ -60,15 +54,13 @@
                 <td>
                     <a class="name" href="{{ route('batches.show', $batch) }}">
                         <span class="ficon"><x-icon name="file" /></span>
-                        <span>{{ $batch->batch_no }}<small>{{ $batch->original_filename ?? 'No file yet' }}</small></span>
+                        <span>Batch {{ $batch->batch_no }}<small>{{ $batch->original_filename ?? 'Awaiting file' }}</small></span>
                     </a>
-                </td>
-                <td class="hide-sm">
-                    <span class="by"><span class="avatar mini">{{ $initials($batch->creator?->name) }}</span>{{ $batch->creator?->name }}</span>
                 </td>
                 <td class="mute">{{ $period($batch) }}</td>
                 <td><span class="pill {{ $batch->status->color() }}">{{ $batch->status->label() }}</span></td>
-                <td class="num">{{ number_format($batch->issue_count) }}</td>
+                <td class="hide-sm mute">{{ ($batch->received_at ?? $batch->created_at)->format('d M Y, H:i') }}</td>
+                <td class="num">{{ $batch->status->value === 'pending' ? '—' : $batch->failedChecks() }}</td>
             </tr>
         @empty
             <tr><td colspan="5" class="mute" style="height:90px;text-align:center">No batches found.</td></tr>

@@ -3,10 +3,6 @@
 namespace App\Providers;
 
 use App\Models\Batch;
-use App\Services\Recon\Sources\ApiSource;
-use App\Services\Recon\Sources\DatabaseSource;
-use App\Services\Recon\Sources\FileSource;
-use App\Services\Recon\Sources\SystemSource;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -15,12 +11,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Which source is used is decided by RECON_SOURCE in .env
-        $this->app->bind(SystemSource::class, fn () => match (config('recon.source')) {
-            'file'  => new FileSource(),
-            'api'   => new ApiSource(),
-            default => new DatabaseSource(),
-        });
+        //
     }
 
     public function boot(): void
