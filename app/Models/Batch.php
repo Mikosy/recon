@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\BatchStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Batch extends Model
 {
@@ -23,6 +24,7 @@ class Batch extends Model
             'differences'   => 'array',
             'verified_at'   => 'datetime',
             'received_at'   => 'datetime',
+            'reviewed_at'   => 'datetime',
         ];
     }
 
@@ -35,6 +37,21 @@ class Batch extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(BatchEvent::class);
+    }
+
+    public function isReviewed(): bool
+    {
+        return $this->reviewed_at !== null;
     }
 
     /** How many of the totals did not match. */

@@ -16,4 +16,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/batches', [BatchController::class, 'index'])->name('batches.index');
     Route::get('/batches/{batch}', [BatchController::class, 'show'])->name('batches.show');
+    Route::post('/batches/{batch}/upload', [BatchController::class, 'upload'])->name('batches.upload');
+    Route::post('/batches/{batch}/review', [BatchController::class, 'review'])->name('batches.review');
+    Route::delete('/batches/{batch}/review', [BatchController::class, 'reopen'])->name('batches.reopen');
 });

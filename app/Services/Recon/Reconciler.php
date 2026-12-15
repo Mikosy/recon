@@ -2,14 +2,23 @@
 
 namespace App\Services\Recon;
 
+use App\Enums\BatchEventType;
 use App\Enums\BatchStatus;
 use App\Models\Batch;
+use App\Models\BatchEvent;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 class Reconciler
 {
+    public function __construct(private FileReader $reader) {}
+
     /**
      * The settlement engine sends a batch.
      * New batch_no (or none): a batch is created. Existing batch_no: it is updated.
@@ -23,6 +32,80 @@ class Reconciler
             // the second one is now an update.
             return $this->save($data, $user);
         }
+    }
+
+    /**
+     * A user uploads a file for a batch: its totals are compared with the
+     * engine's totals. Uploading again replaces the previous result and file.
+     */
+    public function verify(Batch $batch, UploadedFile $file, User $user): Batch
+    {
+        try {
+            $parsed = $this->reader->read($file->getRealPath(), $file->getClientOriginalExtension());
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        } catch (Throwable) {
+            throw ValidationException::withMessages(['file' => 'Could not read this file.']);
+        }
+
+        [$differences, $flagged] = $this->compare($parsed['totals'], $batch->system_totals ?? []);
+
+        $oldPath = $batch->stored_path;
+        $cleared = $batch->isReviewed();
+        $status  = $flagged ? BatchStatus::Flagged : BatchStatus::Matched;
+
+        $batch->update([
+            'original_filename' => $file->getClientOriginalName(),
+            'stored_path'       => $file->store('batches'),
+            'file_totals'       => $parsed['totals'],
+            'differences'       => $differences,
+            'status'            => $status,
+            'verified_at'       => now(),
+            'reviewed_by'       => null, // a new result: an earlier review no longer applies
+            'reviewed_at'       => null,
+            'review_note'       => null,
+        ]);
+
+        if ($oldPath) {
+            Storage::delete($oldPath);
+        }
+
+        $this->record($batch, $user, BatchEventType::Uploaded, [
+            'filename'       => $file->getClientOriginalName(),
+            'status'         => $status->value,
+            'differing'      => $this->differing($differences),
+            'review_cleared' => $cleared,
+        ]);
+
+        return $batch;
+    }
+
+    /** Marks a flagged batch as reviewed, with a note. */
+    public function review(Batch $batch, User $user, string $note): Batch
+    {
+        if ($batch->status !== BatchStatus::Flagged) {
+            throw ValidationException::withMessages(['note' => 'Only a flagged batch can be reviewed.']);
+        }
+
+        $batch->update([
+            'reviewed_by' => $user->id,
+            'reviewed_at' => now(),
+            'review_note' => $note,
+        ]);
+
+        $this->record($batch, $user, BatchEventType::Reviewed, ['note' => $note]);
+
+        return $batch;
+    }
+
+    /** Removes the review. */
+    public function reopen(Batch $batch, User $user): Batch
+    {
+        $batch->update(['reviewed_by' => null, 'reviewed_at' => null, 'review_note' => null]);
+
+        $this->record($batch, $user, BatchEventType::Reopened);
+
+        return $batch;
     }
 
     /**
@@ -68,6 +151,9 @@ class Reconciler
         $batch->update([
             'differences' => $differences,
             'status'      => $flagged ? BatchStatus::Flagged : BatchStatus::Matched,
+            'reviewed_by' => null, // a new result: an earlier review no longer applies
+            'reviewed_at' => null,
+            'review_note' => null,
         ]);
 
         return $batch;
@@ -82,9 +168,10 @@ class Reconciler
                 ? Batch::where('batch_no', $number)->lockForUpdate()->first()
                 : null;
 
-            if ($batch) {
-                $batch->revision++;
-            } else {
+            $isNew  = $batch === null;
+            $before = null;
+
+            if ($isNew) {
                 $batch = new Batch([
                     'batch_no'   => $number ?? $this->nextNumber(),
                     'status'     => BatchStatus::Pending,
@@ -92,6 +179,13 @@ class Reconciler
                     'created_by' => $user->id,
                     'revision'   => 1,
                 ]);
+            } else {
+                $before = [
+                    'system_totals' => $batch->system_totals ?? [],
+                    'start_date'    => $batch->start_date->toDateString(),
+                    'end_date'      => $batch->end_date->toDateString(),
+                ];
+                $batch->revision++;
             }
 
             $batch->fill([
@@ -101,13 +195,86 @@ class Reconciler
                 'received_at'   => now(),
             ])->save();
 
-            // The new totals may change an earlier result: re-check the file already uploaded
-            if ($batch->file_totals) {
-                $this->refresh($batch);
+            if ($isNew) {
+                $this->record($batch, $user, BatchEventType::Received, [
+                    'totals'     => $batch->system_totals,
+                    'start_date' => $batch->start_date->toDateString(),
+                    'end_date'   => $batch->end_date->toDateString(),
+                ]);
+
+                return $batch;
             }
+
+            $changes = $this->changes($before, $batch);
+            $status  = null;
+            $cleared = false;
+
+            // The new totals may change an earlier result: re-check the file already uploaded
+            if ($changes && $batch->file_totals) {
+                $cleared = $batch->isReviewed();
+                $this->refresh($batch);
+                $status = $batch->status->value;
+            }
+
+            $this->record($batch, $user, BatchEventType::Updated, [
+                'revision'       => $batch->revision,
+                'changes'        => $changes,
+                'status'         => $status,
+                'review_cleared' => $cleared,
+            ]);
 
             return $batch;
         });
+    }
+
+    /** What the engine changed: the period and/or any total. */
+    private function changes(array $before, Batch $batch): array
+    {
+        $changes   = [];
+        $oldPeriod = $before['start_date'] . ' to ' . $before['end_date'];
+        $newPeriod = $batch->start_date->toDateString() . ' to ' . $batch->end_date->toDateString();
+
+        if ($oldPeriod !== $newPeriod) {
+            $changes[] = ['key' => 'period', 'label' => 'Period', 'from' => $oldPeriod, 'to' => $newPeriod];
+        }
+
+        foreach (config('recon.fields') as $key => $cfg) {
+            $from = $before['system_totals'][$key] ?? 0;
+            $to   = $batch->system_totals[$key] ?? 0;
+
+            if (round((float) $from, 2) !== round((float) $to, 2)) {
+                $changes[] = ['key' => $key, 'label' => $cfg['label'], 'from' => $from, 'to' => $to];
+            }
+        }
+
+        return $changes;
+    }
+
+    /** The totals that differ, for the activity log. */
+    private function differing(array $differences): array
+    {
+        $out = [];
+        foreach ($differences as $key => $d) {
+            if (! $d['ok']) {
+                $out[] = [
+                    'key'        => $key,
+                    'label'      => config("recon.fields.{$key}.label"),
+                    'difference' => $d['difference'],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    private function record(Batch $batch, ?User $user, BatchEventType $type, array $data = []): void
+    {
+        BatchEvent::create([
+            'batch_id' => $batch->id,
+            'user_id'  => $user?->id,
+            'type'     => $type,
+            'data'     => $data ?: null,
+        ]);
     }
 
     /** Next free batch number: 1, 2, 3... */

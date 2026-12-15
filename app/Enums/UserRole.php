@@ -24,7 +24,7 @@ enum UserRole: string
     {
         return match ($this) {
             self::Admin      => Permission::cases(),
-            self::Reconciler => [Permission::ViewBatches, Permission::UploadFile],
+            self::Reconciler => [Permission::ViewBatches, Permission::UploadFile, Permission::ReviewBatches],
             self::Viewer     => [Permission::ViewBatches],
             self::Engine     => [Permission::IngestBatches],
         };

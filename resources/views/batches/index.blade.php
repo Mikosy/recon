@@ -58,7 +58,10 @@
                     </a>
                 </td>
                 <td class="mute">{{ $period($batch) }}</td>
-                <td><span class="pill {{ $batch->status->color() }}">{{ $batch->status->label() }}</span></td>
+                <td>
+                    <span class="pill {{ $batch->status->color() }}">{{ $batch->status->label() }}</span>
+                    @if($batch->reviewed_at)<span class="pill grey">Reviewed</span>@endif
+                </td>
                 <td class="hide-sm mute">{{ ($batch->received_at ?? $batch->created_at)->format('d M Y, H:i') }}</td>
                 <td class="num">{{ $batch->status->value === 'pending' ? '—' : $batch->failedChecks() }}</td>
             </tr>
